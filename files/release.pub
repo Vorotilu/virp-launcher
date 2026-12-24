@@ -1,0 +1,5 @@
+# Public Ed25519 keys the launcher accepts for the update feed (release.json.sig): `<key id> <64 hex>` per line.
+# A pair of its own, not the dev key of trusted.pub. No key here = self-update is off and stays quiet.
+# Made once by the lead:  virp keygen <private file outside git> closed/launcher/keys/release.pub release-2026-12
+# The private line goes into the Actions secret VIRP_RELEASE_KEY and nowhere else.
+release-2026-12 640f91ddacca7df4fee81ffdec07e740f218080d0edc6fbce6e4bd8a422f5004

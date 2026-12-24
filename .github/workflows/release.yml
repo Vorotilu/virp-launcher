@@ -1,0 +1,48 @@
+# Makes the release from the branch `incoming`, which the private build repo force-pushes as one commit with the files.
+# GitHub takes the workflow of a push from the pushed commit, so this file travels in that commit.
+# The launcher reads https://github.com/<this repo>/releases/latest/download/release.json : a release is made as a draft,
+# checked, and only then published, so nobody ever sees half of it. Its tag sits on `main`, not on the pushed commit, so git
+# does not keep the big files of every build.
+name: release
+on:
+  push:
+    branches: [incoming]
+permissions:
+  contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check signature and hashes
+        run: python3 verify.py files
+      - name: Release
+        run: |
+          set -euo pipefail
+          TAG=$(python3 -c "import json;c=json.load(open('files/release.json'))['components'][0];print(f\"v{c['version']}-{c['build']}\")")
+          if gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null | grep -q false; then
+            echo "::notice::$TAG is already published"; exit 0
+          fi
+          gh release delete "$TAG" --yes 2>/dev/null || true
+          gh release create "$TAG" files/* --draft --target main --title "VI:RP ${TAG#v}" --notes-file notes.md
+          mkdir back && gh release download "$TAG" -D back
+          python3 verify.py back
+          gh release edit "$TAG" --draft=false --latest
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+      - name: Check what the launchers will see
+        if: env.TAG
+        run: |
+          set -euo pipefail
+          for i in 1 2 3 4 5 6; do
+            curl -fsSL "https://github.com/$GH_REPO/releases/latest/download/release.json" -o seen.json || true
+            cmp -s seen.json files/release.json && { echo "live: $TAG"; exit 0; }
+            sleep 10
+          done
+          echo "::error::releases/latest/download/release.json is not the new one"; exit 1
